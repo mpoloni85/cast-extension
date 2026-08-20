@@ -6,6 +6,7 @@ import logging
 import signal
 import sys
 import threading
+import time
 
 from chromecast_sink.audio_capture import run_capture
 from chromecast_sink.cast_rtp import CastRTPConfig, CastRTPSender
@@ -20,6 +21,7 @@ from chromecast_sink.webrtc_controller import (
     WebRTCController,
     launch_mirroring_app,
 )
+from chromecast_sink.notifications import play_system_sound
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +46,7 @@ class Orchestrator:
         self._setup_signals()
 
         try:
-            return self._run_inner()
+            return self._run_stream_loop()
         except KeyboardInterrupt:
             print("\nShutting down...")
             return 0
@@ -55,7 +57,69 @@ class Orchestrator:
         finally:
             self._cleanup()
 
-    def _run_inner(self) -> int:
+    def _run_stream_loop(self) -> int:
+        """Retry the Cast session after transient connection failures."""
+        retry_delay = 5.0
+
+        while not self._shutdown_event.is_set():
+            try:
+                self._run_single_session()
+            except KeyboardInterrupt:
+                raise
+            except Exception as e:
+                logger.error(
+                    "Chromecast session failed; retrying in %.1fs: %s",
+                    retry_delay,
+                    e,
+                    exc_info=True,
+                )
+                print(
+                    f"Connection error: {e}. Retrying in {retry_delay:.0f}s...",
+                    file=sys.stderr,
+                )
+                self._shutdown_event.wait(retry_delay)
+                self._teardown_session()
+                continue
+
+            # The session ended cleanly; wait for a short retry window unless the
+            # caller asked to shut down.
+            if self._shutdown_event.is_set():
+                break
+            logger.info("Cast session ended; waiting %.1fs before retry", retry_delay)
+            self._shutdown_event.wait(retry_delay)
+
+        return 0
+
+    def _teardown_session(self) -> None:
+        """Stop the current capture and virtual sink without shutting down the whole process."""
+        self._shutdown_event.clear()
+
+        if self._capture_thread:
+            self._capture_thread.join(timeout=3)
+            self._capture_thread = None
+
+        if self._cast_rtp_sender:
+            try:
+                self._cast_rtp_sender.stop()
+            except Exception as e:
+                logger.debug("Cast RTP cleanup error: %s", e)
+            self._cast_rtp_sender = None
+
+        if self._sink_info:
+            try:
+                destroy_virtual_sink(self._sink_info)
+            except Exception as e:
+                logger.debug("Sink cleanup error: %s", e)
+            self._sink_info = None
+
+        if self._discovery_result:
+            try:
+                self._discovery_result.stop()
+            except Exception as e:
+                logger.debug("Discovery cleanup error: %s", e)
+            self._discovery_result = None
+
+    def _run_single_session(self) -> int:
         # Phase 1: Discover devices
         print("Discovering Chromecast devices...")
         self._discovery_result = discover_devices(
@@ -144,6 +208,10 @@ class Orchestrator:
         )
         self._capture_thread.start()
 
+        # Play a short GNOME/system sound to indicate casting has started.
+        # Run in a daemon thread so playback does not block the main flow.
+        threading.Thread(target=play_system_sound, args=("connect",), daemon=True).start()
+
         # Success
         print(
             f'\nStreaming to "{device_name}" via Cast Streaming (UDP).\n'
@@ -183,6 +251,10 @@ class Orchestrator:
     def _cleanup(self) -> None:
         """Tear down all resources in reverse creation order."""
         logger.debug("Running cleanup...")
+
+        # Play the disconnect sound before tearing down the stream so it is heard
+        # at the moment the user is leaving the cast session.
+        play_system_sound("disconnect")
 
         # 1. Stop the capture loop and wait for it to release the source
         self._shutdown_event.set()

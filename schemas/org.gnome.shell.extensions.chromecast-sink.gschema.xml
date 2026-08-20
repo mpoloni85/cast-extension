@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.chromecast-sink"
+          path="/org/gnome/shell/extensions/chromecast-sink/">
+
+    <key name="device-name" type="s">
+      <default>''</default>
+      <summary>Chromecast device name</summary>
+      <description>
+        The friendly name of the Chromecast device to stream to.
+        Leave empty to auto-discover or show a picker on first run.
+      </description>
+    </key>
+
+    <key name="use-systemd" type="b">
+      <default>true</default>
+      <summary>Use systemd user service</summary>
+      <description>
+        When true, the extension manages chromecast-sink via
+        systemctl --user start/stop. When false it spawns the
+        binary directly as a child process.
+      </description>
+    </key>
+
+    <key name="auto-reconnect" type="b">
+      <default>true</default>
+      <summary>Auto-reconnect on failure</summary>
+      <description>
+        Only meaningful when Restart=on-failure is configured in
+        the systemd unit file.
+      </description>
+    </key>
+
+    <key name="binary-path" type="s">
+      <default>''</default>
+      <summary>Path to the chromecast-sink binary</summary>
+      <description>
+        Absolute path to the chromecast-sink executable.
+        Leave empty to auto-detect from well-known locations.
+      </description>
+    </key>
+
+    <key name="show-notification" type="b">
+      <default>true</default>
+      <summary>Show notifications</summary>
+      <description>
+        Display a system notification when casting starts or stops.
+      </description>
+    </key>
+
+  </schema>
+</schemalist>

@@ -1,0 +1,10 @@
+{
+  "name": "Chromecast Sink",
+  "description": "Toggle Chromecast audio output via Quick Settings panel. Manages chromecast-sink as a systemd user service.",
+  "uuid": "chromecast-sink@mpoloni",
+  "version": 1,
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51", "52"],
+  "url": "https://github.com/Nerahikada/chromecast-sink",
+  "settings-schema": "org.gnome.shell.extensions.chromecast-sink",
+  "release": "1.0.0"
+}
